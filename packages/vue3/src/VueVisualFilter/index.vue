@@ -13,7 +13,9 @@ import FilterCondition from "./FilterCondition.vue"
 
 export default {
   name: "VueVisualFilter",
-  emits: ["filterUpdate"],
+
+  emits: ["filterUpdate", "update:modelValue", "filterChange", "filterReset"],
+
   props: {
     filteringOptions: {
       type: Object,
@@ -43,16 +45,28 @@ export default {
         }
       },
     },
-  },
-  data() {
-    return {
-      filter: {
+
+    modelValue: {
+      type: Object,
+      default: null,
+    },
+
+    defaultFilter: {
+      type: Object,
+      default: () => ({
         type: FilterType.GROUP,
         groupType: GroupType.AND,
         filters: [],
-      },
+      }),
+    },
+  },
+
+  data() {
+    return {
+      filter: this.modelValue ? deepCopy(this.modelValue) : deepCopy(this.defaultFilter),
     }
   },
+
   computed: {
     fieldNames() {
       return this.filteringOptions.data.map((field) => field.name)
@@ -64,10 +78,27 @@ export default {
       return Object.keys(this.filteringOptions.methods.nominal)
     },
   },
+
   watch: {
+    modelValue: {
+      deep: true,
+      handler(newVal) {
+        if (newVal) {
+          this.filter = deepCopy(newVal)
+        } else {
+          this.filter = deepCopy(this.defaultFilter)
+        }
+      },
+    },
+
     filter: {
       deep: true,
-      handler() {
+      handler(newVal, oldVal) {
+        const previous = deepCopy(oldVal)
+        const current = deepCopy(newVal)
+
+        this.$emit("filterChange", { previous, current })
+
         this.$emit("filterUpdate", {
           filter: deepCopy(this.filter),
           data: applyFilter(
@@ -76,9 +107,12 @@ export default {
             deepCopy(this.filteringOptions.data),
           ),
         })
+
+        this.$emit("update:modelValue", deepCopy(this.filter))
       },
     },
   },
+
   methods: {
     updateConditionField(condition, newFieldName) {
       const {
@@ -96,6 +130,7 @@ export default {
         condition.dataType = newType
       }
     },
+
     addFilter(filters, newFilterType) {
       if (newFilterType === FilterType.GROUP) {
         filters.push({
@@ -122,6 +157,7 @@ export default {
         })
       }
     },
+
     deleteFilter(filterToDelete) {
       function recursiveDeletion(filter, index, filters) {
         if (filter === filterToDelete) {
@@ -135,7 +171,18 @@ export default {
         recursiveDeletion(this.filter)
       }
     },
+
+    resetFilter() {
+      this.filter = deepCopy(this.defaultFilter)
+      this.$emit("filterReset", deepCopy(this.filter))
+    },
+
+    applyFilterState(newFilter) {
+      if (!newFilter || newFilter.constructor !== Object) return
+      this.filter = deepCopy(newFilter)
+    },
   },
+
   render() {
     const createVisualizer = (filter) => {
       if (filter.type === FilterType.GROUP) {
