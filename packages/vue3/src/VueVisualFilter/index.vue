@@ -5,15 +5,21 @@ import {
   GroupType,
   DataType,
   deepCopy,
-} from "@visual-filter/common"
+} from "@visual-filter/common/src/index.ts"
 import applyFilter from "@visual-filter/applyer"
 
 import FilterGroup from "./FilterGroup.vue"
 import FilterCondition from "./FilterCondition.vue"
 
+
+const defaultFilter = {
+  type: FilterType.GROUP,
+  groupType: GroupType.AND,
+  filters: [],
+}
 export default {
   name: "VueVisualFilter",
-  emits: ["filterUpdate"],
+  emits: ["filterUpdate","stateUpdate"],
   props: {
     filteringOptions: {
       type: Object,
@@ -43,6 +49,14 @@ export default {
         }
       },
     },
+    buttonClass:{
+      type:String,
+      default:"px-2 py-1 rounded border text-sm font-bold cursor-pointer transition", 
+    },
+    selectClass:{
+      type:String,
+      default:"border rounded px-2 py-1",
+    }
   },
   data() {
     return {
@@ -51,6 +65,9 @@ export default {
         groupType: GroupType.AND,
         filters: [],
       },
+      history: [],
+      future: [],
+      isRestoring: false,
     }
   },
   computed: {
@@ -63,18 +80,36 @@ export default {
     nominalMethodNames() {
       return Object.keys(this.filteringOptions.methods.nominal)
     },
+    methodNames() {
+      return {
+        [DataType.NUMERIC]: this.numericMethodNames,
+        [DataType.NOMINAL]: this.nominalMethodNames,
+      }
+    },
   },
   watch: {
     filter: {
       deep: true,
-      handler() {
+        handler(newValue) {
+          if (this.isRestoring) return;
+          const last = this.history[this.history.length - 1];
+          if (JSON.stringify(last) !== JSON.stringify(newValue)) {
+            this.history.push(deepCopy(newValue));
+            this.future = [];
+          }
         this.$emit("filterUpdate", {
-          filter: deepCopy(this.filter),
+          filter: deepCopy(newValue),
           data: applyFilter(
-            this.filter,
+            newValue,
             this.filteringOptions.methods,
             deepCopy(this.filteringOptions.data),
           ),
+        })
+        this.$emit("stateUpdate", {
+          canUndo: this.history.length > 1,
+          canRedo: this.future.length > 0,
+          canLoad: localStorage.getItem("savedFilter") !== null,
+          hasFilters: this.filter.filters.length > 0,
         })
       },
     },
@@ -88,10 +123,7 @@ export default {
         (field) => field.name === newFieldName,
       )
       if (condition.dataType !== newType) {
-        condition.method =
-          (newType === DataType.NUMERIC
-            ? this.numericMethodNames[0]
-            : this.nominalMethodNames[0]) || ""
+        condition.method = this.methodNames[newType][0] || ""
         condition.argument = newSampleValue
         condition.dataType = newType
       }
@@ -135,6 +167,55 @@ export default {
         recursiveDeletion(this.filter)
       }
     },
+    save() {
+      localStorage.setItem(
+        "savedFilter",
+        JSON.stringify({
+          filter: this.filter,
+          history: this.history,
+          future: this.future,
+        }),
+      )
+      this.history.push(deepCopy(this.filter));
+      this.future = [];
+    },
+    load() {
+      const savedFilter=localStorage.getItem("savedFilter");
+
+      const savedState = JSON.parse(
+        savedFilter ? savedFilter : "{}",
+      )
+      if (savedState && savedState.filter) {
+        this.filter = deepCopy(savedState.filter);
+        this.history = savedState.history || [];
+        this.future = savedState.future || [];
+      }
+    },
+    reset() {
+      this.history = [];
+      this.future = [];
+      this.filter = deepCopy(defaultFilter);
+    },
+    undo() {
+      if (this.history.length > 1) {
+        const current = this.history.pop(); 
+        this.future.push(current); 
+        const prev = this.history[this.history.length - 1];
+        this.isRestoring = true;
+        this.filter = deepCopy(prev);
+        this.isRestoring = false;
+      }
+    },
+
+    redo() {
+      if (this.future.length) {
+        const next = this.future.pop();
+        this.history.push(deepCopy(next));
+        this.isRestoring = true;
+        this.filter = deepCopy(next);
+        this.isRestoring = false;
+      }
+    },
   },
   render() {
     const createVisualizer = (filter) => {
@@ -166,6 +247,8 @@ export default {
             nominalMethodNames: this.nominalMethodNames,
             onUpdateField: this.updateConditionField,
             onDeleteCondition: this.deleteFilter,
+            buttonClass:this.buttonClass,
+            selectClass:this.selectClass,
           },
           {
             fieldUpdation: this.$slots.fieldUpdation,

@@ -1,5 +1,5 @@
 <script>
-import { DataType } from "@visual-filter/common"
+import { DataType } from '@visual-filter/common/src/index.ts';
 
 export default {
   name: "FilterCondition",
@@ -24,10 +24,29 @@ export default {
       type: Array,
       required: true,
     },
+    buttonClass: {
+      type: String,
+      default: "px-2 py-1 rounded border text-sm font-bold cursor-pointer transition", 
+    },
+    selectClass: {
+      type: String,
+      default: "border rounded px-2 py-1",
+    },
+
   },
   computed: {
     isNumeric() {
       return this.condition.dataType === DataType.NUMERIC
+    },
+    methodNames() {
+      switch (this.condition.dataType) {
+        case DataType.NUMERIC:
+          return this.numericMethodNames;
+        case DataType.NOMINAL:
+          return this.nominalMethodNames;
+        default:
+          return [];
+      }
     },
   },
   methods: {
@@ -47,6 +66,7 @@ export default {
         v-model="condition.fieldName"
         @change="updateField($event.target.value)"
         data-testId="field-name-select"
+        :class="selectClass"
       >
         <option v-for="field in fieldNames" :key="field" :value="field">
           {{ field }}
@@ -56,14 +76,14 @@ export default {
     <slot
       name="methodUpdation"
       v-bind="{
-        numericMethodNames: isNumeric && numericMethodNames,
-        nominalMethodNames: isNumeric || nominalMethodNames,
+        methodNames,
         condition,
       }"
     >
-      <select v-model="condition.method" data-testId="method-select">
+      <select v-model="condition.method" data-testId="method-select" :class="selectClass"
+>
         <option
-          v-for="method in isNumeric ? numericMethodNames : nominalMethodNames"
+          v-for="method in methodNames"
           :key="method"
           :value="method"
         >
@@ -76,13 +96,14 @@ export default {
         type="text"
         v-model="condition.argument"
         data-testId="argument-input"
+        :class="selectClass"
       />
     </slot>
     <slot
       name="conditionDeletion"
       :deleteCondition="() => $emit('deleteCondition', condition)"
     >
-      <button @click="$emit('deleteCondition', condition)" data-testId="remove-condition-button">x</button>
+      <button @click="$emit('deleteCondition', condition)" :class="buttonClass" data-testId="remove-condition-button">x</button>
     </slot>
   </div>
 </template>
