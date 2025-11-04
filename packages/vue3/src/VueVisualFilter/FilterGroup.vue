@@ -7,7 +7,7 @@ export default {
       type: Object,
       required: true,
       validator(value) {
-        return value.constructor === Object
+        return value && value.constructor === Object
       },
     },
     filterTypes: {
@@ -29,6 +29,9 @@ export default {
         this.$emit("addFilter", this.group.filters, newFilterType)
       }
     },
+    deleteSelf() {
+      this.$emit("deleteGroup", this.group)
+    },
   },
 }
 </script>
@@ -37,30 +40,33 @@ export default {
   <div class="space-y-4">
     <div class="space-x-2">
       <slot name="groupTypes" v-bind="{ groupTypes, group }">
-        <select v-model="group.groupType" data-testId="group-type-select">
+        <select v-model="group.groupType" data-testid="group-type-select">
           <option v-for="type in groupTypes" :key="type" :value="type">
             {{ type }}
           </option>
         </select>
       </slot>
+
       <slot name="filterAddition" v-bind="{ filterTypes, addFilter }">
         <select
           @change="addFilter($event.target.value)"
-          data-testId="filter-type-select"
+          data-testid="filter-type-select"
         >
           <option v-for="type in filterTypes" :key="type" :value="type">
             {{ type }}
           </option>
         </select>
       </slot>
+
       <slot
         v-if="removable"
         name="groupDeletion"
-        :deleteGroup="() => $emit('deleteGroup', group)"
+        :deleteGroup="deleteSelf"
       >
-        <button @click="$emit('deleteGroup', group)" data-testId="remove-group-button">x</button>
+        <button @click="deleteSelf" data-testid="remove-group-button">x</button>
       </slot>
     </div>
+
     <div v-if="group.filters.length" class="ml-10 space-y-1">
       <slot name="groupChildren"></slot>
     </div>
